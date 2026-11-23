@@ -33,6 +33,11 @@
             min-height: 100vh;
         }
 
+        input {
+            user-select: text !important;
+            -webkit-user-select: text !important;
+        }
+
         .nes-box {
             background-color: #020224;
             border: 4px solid #ffffff;
@@ -247,6 +252,45 @@ span {
 </head>
 <body class="p-2 sm:p-4">
 
+    <!-- TELA DE LOGIN 8-BIT -->
+    <div id="login-overlay" class="fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4">
+        <div class="nes-box w-full max-w-md flex flex-col gap-4 text-xs">
+            <div class="text-center border-b-2 border-white pb-3">
+                <p class="text-[10px] text-yellow-400 mb-2">DRAGON QUEST NES</p>
+                <h1 class="text-sm text-white leading-relaxed">O DUELO TRANSCENDENTE</h1>
+            </div>
+
+            <div class="flex flex-col gap-3">
+                <div>
+                    <label class="block text-[10px] text-gray-300 mb-1">E-MAIL DO HERÓI:</label>
+                    <input id="login-email" type="email" placeholder="heroi@alefgard.com"
+                        class="w-full bg-black border-2 border-white text-white text-[10px] p-2.5 focus:border-yellow-400 focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-[10px] text-gray-300 mb-1">SENHA:</label>
+                    <input id="login-password" type="password" placeholder="******"
+                        class="w-full bg-black border-2 border-white text-white text-[10px] p-2.5 focus:border-yellow-400 focus:outline-none">
+                </div>
+
+                <p id="login-error" class="text-red-400 text-[9px] hidden leading-relaxed"></p>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button id="btn-login-email" type="button" class="nes-btn bg-blue-950 hover:bg-blue-800">
+                        Entrar
+                    </button>
+                    <button id="btn-register-email" type="button" class="nes-btn bg-emerald-950 hover:bg-emerald-800">
+                        Criar Conta
+                    </button>
+                </div>
+
+                <button id="btn-login-anon" type="button" class="nes-btn bg-yellow-950 hover:bg-yellow-800 w-full">
+                    Jogar como Convidado
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Iframe invisível para tocar as músicas do YouTube em segundo plano -->
     <iframe id="bg-music-player" style="display:none;" allow="autoplay" src=""></iframe>
 
@@ -266,6 +310,7 @@ span {
                 <span id="seals-status">Selos: <span class="text-red-500">◆</span> <span class="text-blue-500">◆</span> <span class="text-emerald-500">◆</span></span>
                 <span id="recommended-lvl" class="text-gray-300">Lvl Rec: 1</span>
                 <button onclick="resetGame()" class="nes-btn text-[8px] py-1 px-2 bg-red-900 hover:bg-red-700">Reiniciar</button>
+                <button id="btn-logout" type="button" class="nes-btn text-[8px] py-1 px-2 bg-gray-800 hover:bg-gray-600">Sair</button>
             </div>
         </div>
 
@@ -1504,6 +1549,93 @@ span {
                 ctx.fillRect(cx - 12, cy - 38 + floatY, 6, 6);
                 ctx.fillRect(cx + 6, cy - 38 + floatY, 6, 6);
             }
+        }
+    </script>
+    <script type="module">
+        import { auth } from './app-firebase.js';
+        import {
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            signInAnonymously,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+        const overlay = document.getElementById('login-overlay');
+        const emailInput = document.getElementById('login-email');
+        const passInput = document.getElementById('login-password');
+        const errorText = document.getElementById('login-error');
+        const playerNameEl = document.getElementById('player-name');
+
+        function mostrarErro(msg) {
+            errorText.textContent = msg;
+            errorText.classList.remove('hidden');
+        }
+
+        function tratarErroFirebase(err, msgPadrao) {
+            console.error(err);
+            if (err?.code === 'auth/api-key-not-valid' || err?.code === 'auth/invalid-api-key') {
+                mostrarErro('Cole suas chaves reais do Firebase no arquivo app-firebase.js!');
+            } else if (err?.code === 'auth/operation-not-allowed') {
+                mostrarErro('Ative esse método de login no painel Authentication do Firebase.');
+            } else if (err?.code === 'auth/email-already-in-use') {
+                mostrarErro('Este e-mail já está cadastrado. Clique em Entrar.');
+            } else if (err?.code === 'auth/weak-password') {
+                mostrarErro('A senha precisa ter pelo menos 6 caracteres.');
+            } else {
+                mostrarErro(msgPadrao);
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                overlay.classList.add('hidden');
+                if (playerNameEl) {
+                    playerNameEl.textContent = user.isAnonymous
+                        ? 'VIAJANTE'
+                        : user.email.split('@')[0].toUpperCase().slice(0, 10);
+                }
+            } else {
+                overlay.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('btn-login-email').addEventListener('click', async () => {
+            errorText.classList.add('hidden');
+            try {
+                await signInWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
+            } catch (err) {
+                tratarErroFirebase(err, 'E-mail ou senha inválidos.');
+            }
+        });
+
+        document.getElementById('btn-register-email').addEventListener('click', async () => {
+            errorText.classList.add('hidden');
+            if (passInput.value.length < 6) {
+                mostrarErro('A senha precisa ter pelo menos 6 caracteres.');
+                return;
+            }
+            try {
+                await createUserWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
+            } catch (err) {
+                tratarErroFirebase(err, 'Não foi possível criar a conta. Verifique o e-mail.');
+            }
+        });
+
+        document.getElementById('btn-login-anon').addEventListener('click', async () => {
+            errorText.classList.add('hidden');
+            try {
+                await signInAnonymously(auth);
+            } catch (err) {
+                tratarErroFirebase(err, 'Erro ao conectar com o servidor. Confira o app-firebase.js.');
+            }
+        });
+
+        const btnLogout = document.getElementById('btn-logout');
+        if (btnLogout) {
+            btnLogout.addEventListener('click', async () => {
+                await signOut(auth);
+            });
         }
     </script>
 </body>
